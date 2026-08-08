@@ -1,4 +1,5 @@
 src/cache.o
 src/main.o
 src/cache
+src/run_output
 .vscode
