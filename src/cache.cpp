@@ -87,6 +87,7 @@ typedef struct {
 
 uint64_t u64IcachePrevTag = 0;
 uint64_t u64DcachePrevPC = 0;
+bool isPrefetch = false;
 std::vector<st_CacheWay> instCache;
 std::vector<st_CacheWay> dataCache;
 std::vector<st_CacheWay> l2Cache;
@@ -202,12 +203,15 @@ uint32_t u32_commonCacheAccess(uint32_t addr, uint32_t u32BlockSize, uint32_t u3
     
     if(usedtagsset.find(u64AddrSetIdx) != usedtagsset.end())
     {
-      other_miss++;
+      if(!isPrefetch) other_miss++;
     }
     else 
     {
-      usedtagsset.insert(u64AddrSetIdx);
-      compulsory_miss++;
+      if(!isPrefetch) 
+      {
+        usedtagsset.insert(u64AddrSetIdx);
+        compulsory_miss++;
+      }
     }
 
     cache[u64OldestWayIdx].u64Tag = u64ExpTag;
@@ -287,7 +291,7 @@ uint32_t icache_access(uint32_t addr)
 {
   icacheRefs++;
   uint32_t time = u32_commonCacheAccess(addr, icacheBlocksize, icacheSets, icacheAssoc, icacheHitTime, instCache, l2cache_access, instcacheusedtags);
-  if(time != icacheHitTime) {
+  if((time != icacheHitTime)  && !isPrefetch) {
     icacheMisses++;
     icachePenalties += time-icacheHitTime;
   }
@@ -301,7 +305,7 @@ uint32_t dcache_access(uint32_t addr)
 {
   dcacheRefs++;
   uint32_t time = u32_commonCacheAccess(addr, dcacheBlocksize, dcacheSets, dcacheAssoc, dcacheHitTime, dataCache, l2cache_access, datacacheusedtags);
-  if(time != dcacheHitTime) {
+  if((time != dcacheHitTime) && !isPrefetch) {
     dcacheMisses++;
     dcachePenalties += time-dcacheHitTime;
   }
@@ -313,9 +317,9 @@ uint32_t dcache_access(uint32_t addr)
 //
 uint32_t l2cache_access(uint32_t addr)
 {
-  l2cacheRefs++;
+  if(!isPrefetch) l2cacheRefs++;
   uint32_t time = u32_commonCacheAccess(addr, l2cacheBlocksize, l2cacheSets, l2cacheAssoc, l2cacheHitTime, l2Cache, 0, l2cacheusedtags);
-  if(time != l2cacheHitTime) {
+  if((time != l2cacheHitTime) && !isPrefetch) {
     l2cacheMisses++;
     l2cachePenalties += time-l2cacheHitTime;
   }
@@ -328,9 +332,10 @@ uint32_t l2cache_access(uint32_t addr)
 // 'r_or_w': Read/Write of last icache access
 uint32_t icache_prefetch_addr(uint32_t pc, uint32_t addr, char r_or_w)
 {
-  updateInstCachePrefetchTable(addr); //Update the prefetching reference table 
+  
+  //updateInstCachePrefetchTable(addr); //Update the prefetching reference table 
   uint64_t prefetchAddr = addr + icacheBlocksize; // Next line prefetching
-  uint64_t queriedTableAddr = (addr/icacheBlocksize)%PREFETCH_TABLE_SZ;
+  /*uint64_t queriedTableAddr = (addr/icacheBlocksize)%PREFETCH_TABLE_SZ;
 
   for(const auto& savedAddr : instCachePrefetchTable)
   {
@@ -339,7 +344,7 @@ uint32_t icache_prefetch_addr(uint32_t pc, uint32_t addr, char r_or_w)
       prefetchAddr = savedAddr.u64TagAddr;
       break;
     }
-  }
+  }*/
   return prefetchAddr; 
 }
 
@@ -349,9 +354,9 @@ uint32_t icache_prefetch_addr(uint32_t pc, uint32_t addr, char r_or_w)
 // 'r_or_w': Read/Write of last dcache access
 uint32_t dcache_prefetch_addr(uint32_t pc, uint32_t addr, char r_or_w)
 {
-  updateDataCachePrefetchTable(pc, addr); //Update the prefetching reference table 
+  //updateDataCachePrefetchTable(pc, addr); //Update the prefetching reference table 
   uint64_t prefetchAddr = addr + dcacheBlocksize; // Next line prefetching
-  uint64_t queriedTableAddr = (pc)%PREFETCH_TABLE_SZ;
+  /*uint64_t queriedTableAddr = (pc)%PREFETCH_TABLE_SZ;
 
   for(const auto& savedAddr : dataCachePrefetchTable)
   {
@@ -360,7 +365,7 @@ uint32_t dcache_prefetch_addr(uint32_t pc, uint32_t addr, char r_or_w)
       prefetchAddr = savedAddr.u64PrevAddr + savedAddr.i64AddrInterval;
       break;
     }
-  }
+  }*/
   return prefetchAddr; 
   //Strategy: If the PC address is in the table, return the address equal to the queried address + the interval of the address
   //When accessing dcache the next time, check the interval of the new dcache access with the last address that accessed the dcache, both of which will be stored in the prefetch table. 
@@ -370,15 +375,19 @@ uint32_t dcache_prefetch_addr(uint32_t pc, uint32_t addr, char r_or_w)
 // Perform a prefetch operation to I$ for the address 'addr'
 void icache_prefetch(uint32_t addr)
 {
+  isPrefetch = true;
   //Just do an icache access, but don't let it update the prefetching table (pass 0 for prefetching function). 
   //Also the timing for this won't be counted, so void the function return
-  //(void) u32_commonCacheAccess(addr, icacheBlocksize, icacheSets, icacheAssoc, icacheHitTime, instCache, l2cache_access);
+  (void) u32_commonCacheAccess(addr, icacheBlocksize, icacheSets, icacheAssoc, icacheHitTime, instCache, l2cache_access, instcacheusedtags);
+  isPrefetch = false;
 }
 
 // Perform a prefetch operation to D$ for the address 'addr'
 void dcache_prefetch(uint32_t addr)
 {
+  isPrefetch = true;
   //Just do a dcache access, but don't let it update the prefetching table (pass 0 for prefetching function). 
   //Also the timing for this won't be counted, so void the function return
-  //(void) u32_commonCacheAccess(addr, dcacheBlocksize, dcacheSets, dcacheAssoc, dcacheHitTime, dataCache, l2cache_access);
+  (void) u32_commonCacheAccess(addr, dcacheBlocksize, dcacheSets, dcacheAssoc, dcacheHitTime, dataCache, l2cache_access, datacacheusedtags);
+  isPrefetch = false;
 }
