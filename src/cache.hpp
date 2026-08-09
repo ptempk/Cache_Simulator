@@ -100,6 +100,10 @@ typedef uint32_t (*u32_cacheAccessFun)(uint32_t addr);
 uint32_t u32_commonCacheAccess(uint32_t addr, uint32_t u32BlockSize, uint32_t u32CacheSets, uint32_t u32CacheAssociativity,
                                uint32_t u32CacheHitTime, std::vector<st_CacheWay>& cache, u32_cacheAccessFun nextLvlDownAccess );
 
+void evictfromicache(uint32_t addr);
+
+void evictfromdcache(uint32_t addr);
+
 // Perform a memory access through the icache interface for the address 'addr'
 // Return the access time for the memory operation
 //
